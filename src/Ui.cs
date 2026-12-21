@@ -8,7 +8,7 @@ namespace AudioHub
     internal enum Language { Automatic, English, Portuguese }
 
     // A preference stores only the display mode. Windows device names are left as supplied.
-    internal static class Ui
+    internal static partial class Ui
     {
         private static readonly string FilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AudioHub", "language.txt");
@@ -83,6 +83,8 @@ namespace AudioHub
             resources["Text.PowerNote"] = PowerNote;
             resources["Text.RadioLabel"] = RadioLabel;
             resources["Text.DisablePower"] = DisablePower;
+            resources["Text.EnablePower"] = EnablePower;
+            ExtraResources(resources);
             resources["Text.PowerRefresh"] = PowerRefresh;
             resources["Text.PowerClose"] = PowerClose;
             resources["Text.HideHint"] = HideHint;
@@ -231,11 +233,11 @@ namespace AudioHub
         public static string Power => Pick("Power", "Energia");
         public static string PowerTitle => Pick("Bluetooth power saving", "Energia do Bluetooth");
         public static string PowerHelp => Pick(
-            "If Bluetooth disconnects after a pause, you can prevent Windows from turning off the adapter while the PC is awake.",
-            "Se o Bluetooth cair após uma pausa, você pode impedir que o Windows desligue o adaptador enquanto o PC estiver ativo.");
+            "Choose whether Windows can turn off an idle Bluetooth adapter while the computer is awake.",
+            "Escolha se o Windows pode desligar o adaptador Bluetooth por inatividade enquanto o PC estiver ligado.");
         public static string PowerNote => Pick(
-            "The setting stays in effect after AudioHub closes and may use more battery. It does not increase transmit power.",
-            "O ajuste continua valendo após fechar o AudioHub e pode aumentar o consumo de bateria. A potência de transmissão continua a mesma.");
+            "This setting persists after AudioHub closes. Turning power saving off may reduce battery life. Transmit power is unchanged.",
+            "O ajuste permanece após fechar o AudioHub. Desativar a economia pode gastar mais bateria. A potência de transmissão continua a mesma.");
         public static string RadioLabel => Pick("Bluetooth adapter on this PC", "Adaptador Bluetooth deste PC");
         public static string DisablePower => Pick("Disable power saving…", "Desativar economia de energia…");
         public static string PowerRefresh => Pick("Refresh", "Atualizar");

@@ -28,6 +28,8 @@
                        Style="{DynamicResource Small}"/>
             <Button x:Name="DisablePower" Height="43" Background="{DynamicResource Accent}" Foreground="White"
                     Content="{DynamicResource Text.DisablePower}" IsEnabled="False"/>
+            <Button x:Name="EnablePower" Height="43" Background="{DynamicResource Accent}" Foreground="White"
+                    Content="{DynamicResource Text.EnablePower}" Visibility="Collapsed" IsEnabled="False"/>
             <Grid Margin="0,8,0,0">
                 <Button x:Name="RefreshPower" HorizontalAlignment="Left" Style="{DynamicResource Link}"
                         Content="{DynamicResource Text.PowerRefresh}"/>

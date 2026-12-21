@@ -299,7 +299,26 @@
                 </StackPanel>
             </Button>
         </Grid>
-        <Grid Margin="-6,10,-6,0">
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="Files" Height="38" FontSize="13" Background="White" Foreground="#4538BA"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1" ToolTip="{DynamicResource Text.FilesTitle}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" FontSize="15" Margin="0,0,7,0"/>
+                    <TextBlock Text="{DynamicResource Text.Files}"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="Service" Grid.Column="2" Height="38" FontSize="13" Background="White" Foreground="#4538BA"
+                    BorderBrush="{StaticResource Line}" BorderThickness="1" ToolTip="{DynamicResource Text.Service}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" FontSize="15" Margin="0,0,7,0"/>
+                    <TextBlock Text="{DynamicResource Text.Service}"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+        <Grid Margin="-6,8,-6,0">
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="BluetoothSettings" Style="{StaticResource Link}" ToolTip="{DynamicResource Text.BluetoothSettings}">
                     <StackPanel Orientation="Horizontal">

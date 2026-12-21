@@ -69,7 +69,7 @@ namespace AudioHub
                 }
                 catch (Exception) { /* The label is optional. Only the instance ID is used to match. */ }
                 if (ids.Length > 1) name = (radios.Count + 1) + ". " + name;
-                radios.Add(new LocalRadio(id, name, Access(id, false)));
+                radios.Add(new LocalRadio(id, name, Access(id, null)));
             }
             return radios.ToArray();
         });
@@ -80,7 +80,7 @@ namespace AudioHub
 
         // Use the same driver-managed switch as Device Manager. Do not edit
         // registry values, global USB policies, radio power or wake permissions.
-        private static PowerSaving Access(string id, bool disable)
+        private static PowerSaving Access(string id, bool? desired)
         {
             try
             {
@@ -103,13 +103,12 @@ namespace AudioHub
                                 finally { if (!ReferenceEquals(match, row)) row.Dispose(); }
                             }
                             if (match == null || !(match["Enable"] is bool enabled)) return PowerSaving.Unsupported;
-                            if (!enabled) return PowerSaving.Disabled;
-                            if (disable)
+                            if (desired.HasValue && desired.Value != enabled)
                             {
-                                match["Enable"] = false;
+                                match["Enable"] = desired.Value;
                                 match.Put(new PutOptions { Type = PutType.UpdateOnly, Timeout = TimeSpan.FromSeconds(8) });
                             }
-                            return PowerSaving.Enabled; // State before the optional update.
+                            return enabled ? PowerSaving.Enabled : PowerSaving.Disabled;
                         }
                         finally { match?.Dispose(); }
                     }
@@ -123,24 +122,25 @@ namespace AudioHub
 
         // The elevated worker discovers the adapters again. The user's choice
         // cannot follow a list index to a different adapter after a hot-plug.
-        internal static async Task<RepairResult> ApplyAsync(Func<string, bool> consume)
+        internal static async Task<RepairResult> ApplyAsync(Func<string, bool> consume, bool enable)
         {
-            return Apply(await RadioIdsAsync(), consume, Access);
+            return Apply(await RadioIdsAsync(), consume, Access, enable);
         }
 
         internal static RepairResult Apply(string[] ids, Func<string, bool> consume,
-            Func<string, bool, PowerSaving> access)
+            Func<string, bool?, PowerSaving> access, bool enable = false)
         {
+            var desired = enable ? PowerSaving.Enabled : PowerSaving.Disabled;
             foreach (var id in ids)
             {
                 if (!consume(id)) continue;
-                var state = access(id, false);
-                if (state == PowerSaving.Disabled) return RepairResult.Success;
+                var state = access(id, null);
+                if (state == desired) return RepairResult.Success;
                 if (state == PowerSaving.Unsupported) return RepairResult.Unavailable;
-                if (state != PowerSaving.Enabled) return RepairResult.Failed;
-                var before = access(id, true);
+                if (state != PowerSaving.Enabled && state != PowerSaving.Disabled) return RepairResult.Failed;
+                var before = access(id, enable);
                 if (before == PowerSaving.Unsupported) return RepairResult.Unavailable;
-                return access(id, false) == PowerSaving.Disabled ? RepairResult.Success : RepairResult.Failed;
+                return access(id, null) == desired ? RepairResult.Success : RepairResult.Failed;
             }
             return RepairResult.Unavailable;
         }

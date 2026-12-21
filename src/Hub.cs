@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 namespace AudioHub
 {
-    internal sealed class Hub : IDisposable
+    internal sealed partial class Hub : IDisposable
     {
         private readonly Connection connection;
         private Phase phase => connection.State;
@@ -65,6 +65,8 @@ namespace AudioHub
             Find<Button>("BluetoothSettings").Click += (s, e) => Settings("bluetooth");
             Find<Button>("Mixer").Click += (s, e) => Settings("apps-volume");
             Find<Button>("Power").Click += (s, e) => new PowerDialog(View).View.ShowDialog();
+            Find<Button>("Service").Click += async (s, e) => await ConfigureStartupAsync(false);
+            Find<Button>("Files").Click += (s, e) => new FilesDialog(View, selected).View.ShowDialog();
             Find<Button>("Record").Click += (s, e) =>
             {
                 audio.Refresh();
@@ -100,6 +102,7 @@ namespace AudioHub
             {
                 if (closing) return;
                 await connection.PollAsync();
+                if (!closing && serviceClient) await PollServiceAsync();
                 if (closing || !View.IsVisible) return;
                 if (phase == Phase.Waiting || (phase == Phase.Live && audio.PhoneState != lastSignal)) Update();
                 if (++poll % 2 == 0) audio.Refresh();
@@ -145,8 +148,9 @@ namespace AudioHub
             menu.IsOpen = true;
         }
 
-        public void Run(bool autoConnect, bool minimize)
+        public void Run(bool autoConnect, bool minimize, bool client = false)
         {
+            serviceClient = client;
             View.Loaded += async (s, e) =>
             {
                 SetupTray();
@@ -161,6 +165,7 @@ namespace AudioHub
                     catch (Exception) { Update(Ui.CheckOutput); }
                 }
                 if (minimize && !closing && (!autoConnect || Live)) View.WindowState = WindowState.Minimized;
+                if (!closing && View.IsVisible) await OfferStartupAsync();
             };
             Application.Current.Run(View);
         }
@@ -212,6 +217,7 @@ namespace AudioHub
         public async Task ToggleAsync()
         {
             if (closing || scanning) return;
+            if (serviceClient) serviceClient = false;
             if (phase != Phase.Idle) { connection.Stop(); return; }
             if (selected == null) { Settings("bluetooth"); return; }
             await connection.StartAsync(selected);
@@ -310,6 +316,7 @@ namespace AudioHub
             View.Show();
             View.WindowState = WindowState.Normal;
             View.Activate();
+            _ = OfferStartupAsync();
         }
 
         public void Dispose()

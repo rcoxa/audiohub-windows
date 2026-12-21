@@ -6,7 +6,7 @@ using System.Windows;
 
 [assembly: AssemblyTitle("AudioHub")]
 [assembly: AssemblyDescription("Bluetooth audio receiver for Windows")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace AudioHub
@@ -16,15 +16,22 @@ namespace AudioHub
         [STAThread]
         public static void Main(string[] args)
         {
-            if (args.Contains(BluetoothRepair.Command) || args.Contains(BluetoothRepair.PowerCommand))
+            if (args.Length == 1 && args[0] == StartupService.ServiceArg)
+            {
+                System.ServiceProcess.ServiceBase.Run(new StartupService());
+                return;
+            }
+            if (args.Any(BluetoothRepair.IsCommand))
             {
                 Environment.ExitCode = BluetoothRepair.RunHelper(args);
                 return;
             }
+            bool client = args.Length == 1 && args[0] == StartupService.ClientArg;
+            if (client && (!StartupService.Installed || !StartupService.ClientEnabled)) return;
             const string key = @"Local\AudioHub.Windows.Activate";
             using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset, key, out bool first))
             {
-                if (!first) { wake.Set(); return; }
+                if (!first) { if (!client) wake.Set(); return; }
                 try
                 {
                     Ui.Load();
@@ -34,7 +41,7 @@ namespace AudioHub
                         var registration = ThreadPool.RegisterWaitForSingleObject(wake,
                             (s, timeout) => app.Dispatcher.BeginInvoke(new Action(hub.Restore)), null, -1, false);
                         try { hub.Run(args.Contains("--connect") || args.Contains("--conectar"),
-                                      args.Contains("--tray") || args.Contains("--bandeja")); }
+                                      client || args.Contains("--tray") || args.Contains("--bandeja"), client); }
                         finally { registration.Unregister(null); }
                     }
                 }

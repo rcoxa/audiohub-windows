@@ -64,7 +64,7 @@ try {
     if (!$metadata) { throw 'Install Windows SDK 10.0.19041 or later.' }
 
     $refs = @('System','System.Core','System.Xaml','System.Xml','System.Drawing','System.Windows.Forms','System.Management',
-        'System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime',
+        'System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime','System.ServiceProcess',
         'WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework') |
         ForEach-Object { "$fx\$_.dll" }
     $refs += @('System.Runtime','System.Collections','System.Threading.Tasks','System.Runtime.InteropServices') |

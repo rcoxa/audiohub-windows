@@ -20,6 +20,13 @@ namespace AudioHub
         {
             try
             {
+                if (args.Length == 3 && args[0] == "--interop")
+                {
+                    CheckInterop(args[1], args[2]).GetAwaiter().GetResult();
+                    Console.WriteLine("Passed C# and Java file protocol round trips.");
+                    return 0;
+                }
+                CheckStartup();
                 CheckTransfer().GetAwaiter().GetResult();
                 CheckMenus();
                 CheckRecovery().GetAwaiter().GetResult();
@@ -34,6 +41,80 @@ namespace AudioHub
             {
                 Console.Error.WriteLine(ex.Message);
                 return 1;
+            }
+        }
+
+        private sealed class TestSession : StartupService
+        {
+            public TestSession(string name) : base(name) { }
+            public void Begin() => OnStart(Array.Empty<string>());
+            public void Resume() => OnPowerEvent(System.ServiceProcess.PowerBroadcastStatus.ResumeAutomatic);
+            public void End() => OnStop();
+        }
+
+        private static void CheckStartup()
+        {
+            var temp = Path.Combine("build", "offer-" + Guid.NewGuid().ToString("N"));
+            Check(StartupService.FirstOffer(temp) && !StartupService.FirstOffer(temp), "Repeated startup prompt.");
+            Check(BluetoothRepair.RunHelper(new[] { BluetoothRepair.InstallCommand }) != 0, "Missing consent.");
+            Check(BluetoothRepair.TicketName("test", null, BluetoothRepair.InstallCommand) !=
+                  BluetoothRepair.TicketName("test", null, BluetoothRepair.RemoveCommand), "Ambiguous service consent.");
+            Check(!FileLink.Valid("..") && !FileLink.Valid("x/y") && !FileLink.Valid(@"x\y") &&
+                FileLink.Valid("ação.txt") && FilesDialog.SafeName("con.txt") == "_con.txt", "Invalid file name policy.");
+            var signalName = @"Local\AudioHub.Test." + Guid.NewGuid().ToString("N");
+            using (var session = new TestSession(signalName))
+            {
+                session.Begin();
+                try
+                {
+                    Check(StartupService.TrySignal(out bool wake, signalName) && wake, "Startup signal missing.");
+                    Check(StartupService.TrySignal(out wake, signalName) && !wake, "Start notification repeated.");
+                    session.Resume();
+                    Check(StartupService.TrySignal(out wake, signalName) && wake, "Resume signal missing.");
+                }
+                finally { session.End(); }
+                Check(!StartupService.TrySignal(out _, signalName), "Session still available after stop.");
+            }
+        }
+
+        private static async Task CheckInterop(string java, string classes)
+        {
+            const string name = "ação.txt";
+            var data = Enumerable.Range(0, 129411).Select(i => (byte)(i % 251)).ToArray();
+            for (int step = 0; step < 5; ++step)
+            {
+                var info = new System.Diagnostics.ProcessStartInfo(java, "-cp \"" + classes + "\" org.audiohub.files.Peer")
+                {
+                    UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true
+                };
+                using (var process = System.Diagnostics.Process.Start(info))
+                using (var stop = new CancellationTokenSource(TimeSpan.FromSeconds(12)))
+                {
+                    var link = new FileLink(process.StandardOutput.BaseStream, process.StandardInput.BaseStream, stop.Token);
+                    if (step == 0)
+                    {
+                        var files = await link.ListAsync(Array.Empty<string>());
+                        Check(files.Length == 2 && files[0].Folder && files[1].Name == name &&
+                              files[1].Length == data.Length, "Remote listing mismatch.");
+                    }
+                    if (step == 1) await link.CreateFolderAsync(new[] { "folder" });
+                    if (step == 2) await link.UploadAsync(new[] { "folder", name }, new MemoryStream(data), null);
+                    if (step == 3)
+                    {
+                        var file = new MemoryStream();
+                        await link.DownloadAsync(new[] { name }, file, null);
+                        Check(data.SequenceEqual(file.ToArray()), "Downloaded bytes differ.");
+                    }
+                    if (step == 4)
+                    {
+                        bool refused = false;
+                        try { await link.UploadAsync(new[] { name }, new MemoryStream(data), null); }
+                        catch (InvalidOperationException e) { refused = e.Message == Ui.FileExists; }
+                        Check(refused, "Duplicate file was not refused.");
+                    }
+                    process.StandardInput.Close();
+                    Check(process.WaitForExit(4000) && process.ExitCode == 0, "Java peer failed.");
+                }
             }
         }
 
@@ -201,21 +282,24 @@ namespace AudioHub
             Check(BluetoothRepair.RunHelper(new[] { BluetoothRepair.PowerCommand, "invalid" }) != 0, "Invalid request accepted.");
             int reads = 0, writes = 0;
             PowerSaving state = PowerSaving.Enabled;
-            Func<string, bool, PowerSaving> setting = (adapter, write) =>
+            Func<string, bool?, PowerSaving> setting = (adapter, write) =>
             {
                 Check(adapter == id, "Touched an unapproved adapter.");
-                if (!write) { reads++; return state; }
+                if (!write.HasValue) { reads++; return state; }
                 writes++;
-                state = PowerSaving.Disabled;
-                return PowerSaving.Enabled;
+                var original = state;
+                state = write.Value ? PowerSaving.Enabled : PowerSaving.Disabled;
+                return original;
             };
             Func<string, bool> consent = adapter => adapter == id;
             var ids = new[] { "other", id };
             Check(BluetoothPower.Apply(new[] { "other" }, consent, setting) == RepairResult.Unavailable && reads == 0, "Adapter removed.");
             Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Success && reads == 2 && writes == 1, "Missing verification.");
             Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Success && writes == 1, "Unnecessary write.");
+            Check(BluetoothPower.Apply(ids, consent, setting, true) == RepairResult.Success && writes == 2 && state == PowerSaving.Enabled, "Restore failed.");
+            Check(BluetoothRepair.TicketName("one", id, BluetoothRepair.EnableCommand) != BluetoothRepair.TicketName("one", id), "Wrong consent direction.");
             state = PowerSaving.Unsupported;
-            Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Unavailable && writes == 1, "Unsupported driver changed.");
+            Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Unavailable && writes == 2, "Unsupported driver changed.");
             Check(BluetoothPower.Apply(ids, consent, (adapter, write) => PowerSaving.Enabled) == RepairResult.Failed, "Unverified change reported.");
         }
 
@@ -241,18 +325,24 @@ namespace AudioHub
                 requests++;
                 return Task.FromResult(id == "b" ? RepairResult.Success : RepairResult.Failed);
             };
-            dialog.DisableAsync(_ => false, change).GetAwaiter().GetResult();
+            dialog.ChangeAsync(_ => false, change).GetAwaiter().GetResult();
             Check(apply.IsEnabled && requests == 0 && status.Text == Ui.PowerOn, "Declining changed the setting.");
-            dialog.DisableAsync(_ => true, _ => Task.FromResult(RepairResult.Canceled)).GetAwaiter().GetResult();
+            dialog.ChangeAsync(_ => true, _ => Task.FromResult(RepairResult.Canceled)).GetAwaiter().GetResult();
             Check(apply.IsEnabled && status.Text == Ui.PowerCanceled && second.State == PowerSaving.Enabled, "Elevation denial ignored.");
-            dialog.DisableAsync(r => r == second, change).GetAwaiter().GetResult();
+            dialog.ChangeAsync(r => r == second, change).GetAwaiter().GetResult();
             Check(!apply.IsEnabled && requests == 1 && status.Text == Ui.PowerOff, "Power confirmation failed.");
-            dialog.DisableAsync(_ => true, change).GetAwaiter().GetResult();
+            dialog.ChangeAsync(_ => true, change).GetAwaiter().GetResult();
             Check(requests == 1, "Already disabled setting changed.");
+            var enable = (Button)dialog.View.FindName("EnablePower");
+            Check(enable.IsEnabled && enable.Content.ToString() == Ui.EnablePower, "Restore hidden.");
+            dialog.ChangeAsync(_ => false, change, true).GetAwaiter().GetResult();
+            Check(requests == 1 && status.Text == Ui.PowerOff, "Restored without confirmation.");
+            dialog.ChangeAsync(_ => true, change, true).GetAwaiter().GetResult();
+            Check(requests == 2 && apply.IsEnabled && status.Text == Ui.PowerOn, "Restore status not refreshed.");
             var restricted = new LocalRadio("restricted", "Bluetooth", PowerSaving.NeedsAdmin);
             dialog.Present(new[] { restricted });
             Check(apply.IsEnabled && status.Text == Ui.PowerAdmin, "Permission state hidden.");
-            dialog.DisableAsync(_ => true, _ => Task.FromResult(RepairResult.Unavailable)).GetAwaiter().GetResult();
+            dialog.ChangeAsync(_ => true, _ => Task.FromResult(RepairResult.Unavailable)).GetAwaiter().GetResult();
             Check(!apply.IsEnabled && status.Text == Ui.PowerMissing, "Missing adapter not reported.");
             dialog.View.Close();
         }
@@ -371,6 +461,11 @@ namespace AudioHub
                 var input = new Endpoint("demo-input", "Headset microphone", Flow.Capture, true, true);
                 var output = new Endpoint("demo-output", "USB headphones", Flow.Render, true, true);
                 var phone = new Phone("demo-phone", "Android phone", null);
+                var files = new FilesDialog(view, phone);
+                Check(files.View.Title == Ui.FilesTitle && ((Button)files.View.FindName("Browse")).IsEnabled, "File browser missing.");
+                Check(!((Button)files.View.FindName("Upload")).IsEnabled, "Writing enabled before browsing.");
+                files.View.Close();
+                Check(((Button)view.FindName("Service")).ToolTip.ToString() == Ui.Service, "Stale service language.");
                 var calls = Tools.Calls(view, output, input);
                 var voice = new VoiceDialog(view, input, phone);
                 Check(voice.View.Title == Ui.RecordTitle && calls.Title == Ui.CallsTitle, "Dialog language mismatch.");
