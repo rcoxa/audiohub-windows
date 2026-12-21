@@ -18,6 +18,9 @@ namespace AudioHub
         private readonly DispatcherTimer peakTimer = new DispatcherTimer();
         private readonly Brush accent, empty, signal;
         private Volume volume;
+        private readonly PhoneSignal phoneSignal = new PhoneSignal();
+        private string phone;
+        public Signal PhoneState => phoneSignal.State;
         private int lit, ticks;
         private bool reading;
         private double envelope;
@@ -68,10 +71,16 @@ namespace AudioHub
             else { peakTimer.Stop(); ReleaseVolume(); }
         }
 
+        public void MonitorPhone(string name)
+        {
+            phone = name;
+            phoneSignal.Select(volume?.Id, phone);
+        }
+
         public void Refresh()
         {
-            var current = CurrentOutput = Draw("Playback", Flow.Render, "No playback devices available");
-            CurrentMic = Draw("Microphone", Flow.Capture, "No microphone available");
+            var current = CurrentOutput = Draw("Playback", Flow.Render, Ui.NoOutput);
+            CurrentMic = Draw("Microphone", Flow.Capture, Ui.NoMic);
             Find<Button>("Record").IsEnabled = CurrentMic != null;
             if (current == null || current.Id != volume?.Id)
             {
@@ -79,6 +88,7 @@ namespace AudioHub
                 if (current == null) return;
                 try { volume = new Volume(current.Id); }
                 catch (Exception) { return; }
+                phoneSignal.Select(current.Id, phone);
             }
             try { ReadVolume(); }
             catch (Exception) { ReleaseVolume(); }
@@ -98,7 +108,7 @@ namespace AudioHub
             var devices = Devices(flow);
             var current = devices.FirstOrDefault(d => d.IsDefault);
             var button = Find<Button>(key);
-            var label = current?.Name ?? (devices.Length == 0 ? missing : "Choose a device");
+            var label = current?.Name ?? (devices.Length == 0 ? missing : Ui.ChooseDevice);
             button.IsEnabled = devices.Length != 0;
             button.ToolTip = label;
             Find<TextBlock>(key + "Name").Text = label;
@@ -118,7 +128,7 @@ namespace AudioHub
                 {
                     IsChecked = device.IsDefault,
                     Header = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, MaxWidth = 365 },
-                    ToolTip = device.IsCommunications ? "Default device for calls" : "Use for media and calls",
+                    ToolTip = device.IsCommunications ? Ui.CommunicationsDevice : Ui.SetBoth,
                     Padding = new Thickness(6, 7, 10, 7)
                 };
                 item.Click += (s, e) => choose(device);
@@ -136,7 +146,7 @@ namespace AudioHub
                 try { Outputs.Switch(selected); }
                 catch (Exception)
                 {
-                    MessageBox.Show(window, "Could not switch devices. Check Windows Sound settings.",
+                    MessageBox.Show(window, Ui.SwitchFailed,
                         "AudioHub", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 Refresh();
@@ -157,7 +167,7 @@ namespace AudioHub
             slider.Opacity = muted ? .5 : 1;
             speaker.Text = muted ? "\uE74F" : level > 66 ? "\uE995" : level > 33 ? "\uE994" : "\uE993";
             percent.Text = level + "%";
-            mute.ToolTip = muted ? "Unmute Windows audio" : "Mute Windows audio";
+            mute.ToolTip = muted ? Ui.Unmute : Ui.Mute;
             System.Windows.Automation.AutomationProperties.SetName(mute, mute.ToolTip.ToString());
         }
 
@@ -168,6 +178,7 @@ namespace AudioHub
             {
                 if (++ticks % 6 == 0) ReadVolume();
                 var peak = volume.Peak;
+                phoneSignal.Sample();
                 meter.Visibility = peak < 0 ? Visibility.Hidden : Visibility.Visible;
                 envelope = Math.Max(Math.Max(0, peak), envelope * .78);
                 // 2 dB per segment, from -48 dBFS to full scale.
@@ -184,6 +195,7 @@ namespace AudioHub
 
         private void ReleaseVolume()
         {
+            phoneSignal.Dispose();
             volume?.Dispose();
             volume = null;
             slider.IsEnabled = mute.IsEnabled = false;

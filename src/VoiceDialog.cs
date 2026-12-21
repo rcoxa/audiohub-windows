@@ -45,8 +45,8 @@ namespace AudioHub
             hint = Find<TextBlock>("Hint");
             duration = Find<TextBlock>("Duration");
             stage = Find<TextBlock>("Stage");
-            Find<TextBlock>("Input").Text = mic?.Name ?? "No microphone available";
-            Find<TextBlock>("Destination").Text = phone?.Name ?? "Select a phone in the main window.";
+            Find<TextBlock>("Input").Text = mic?.Name ?? Ui.NoMic;
+            Find<TextBlock>("Destination").Text = phone?.Name ?? Ui.ChoosePhoneBeforeRecord;
             main.Click += async (s, e) =>
             {
                 if (state == State.Idle) await Start();
@@ -85,7 +85,7 @@ namespace AudioHub
                 return;
             }
             if (state == State.Recording || (audio != null && !saved))
-                e.Cancel = MessageBox.Show(View, "Close and discard this recording?", "AudioHub",
+                e.Cancel = MessageBox.Show(View, Ui.DiscardQuestion, "AudioHub",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes;
         }
 
@@ -99,30 +99,30 @@ namespace AudioHub
             main.IsEnabled = ready || next == State.Playing || next == State.Recording || (next == State.Idle && mic != null);
             main.Background = Hub.Color(next == State.Recording ? "#B12B48" : "#5145CF");
             send.IsEnabled = (ready && phone?.Container != null && phone.Container != Guid.Empty) || sending;
-            send.Content = sending ? "Cancel transfer" : "Send to phone";
+            send.Content = sending ? Ui.CancelTransfer : Ui.SendToPhone;
             stage.Foreground = Hub.Color(next == State.Recording ? "#AD2345" : "#192237");
             switch (next)
             {
                 case State.Idle:
-                    stage.Text = "Ready to record"; main.Content = "Start recording";
+                    stage.Text = Ui.ReadyToRecord; main.Content = Ui.StartRecording;
                     duration.Text = "00:00";
                     break;
                 case State.Starting:
-                    stage.Text = "Opening microphone…"; main.Content = "Please wait…"; break;
+                    stage.Text = Ui.OpeningMic; main.Content = Ui.Wait; break;
                 case State.Recording:
-                    stage.Text = "●  Recording"; main.Content = "Stop recording"; break;
+                    stage.Text = Ui.Recording; main.Content = Ui.StopRecording; break;
                 case State.Stopping:
-                    stage.Text = "Preparing audio…"; main.Content = "Please wait…"; break;
+                    stage.Text = Ui.Preparing; main.Content = Ui.Wait; break;
                 case State.Playing:
-                    stage.Text = "Playing"; main.Content = "Stop playback"; break;
+                    stage.Text = Ui.Playing; main.Content = Ui.StopPlayback; break;
                 default:
-                    stage.Text = sending ? "Sending over Bluetooth" : "Recording ready";
-                    main.Content = "Play recording"; break;
+                    stage.Text = sending ? Ui.Transferring : Ui.RecordingReady;
+                    main.Content = Ui.PlayRecording; break;
             }
             hint.Text = text ?? (audio == null
-                ? "Record up to 10 minutes. Save the clip on this PC or send it to your phone over Bluetooth."
-                : !send.IsEnabled ? "You can save this clip on your PC. To transfer a clip, select a compatible phone before recording."
-                : "Accept the M4A file on Android, then choose Share → WhatsApp to send it to a chat.");
+                ? Ui.RecordingHint
+                : !send.IsEnabled ? Ui.LocalSaveHint
+                : Ui.ShareHint);
         }
 
         private async Task Start()
@@ -132,22 +132,22 @@ namespace AudioHub
             session.Failed += () => View.Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!closed && session == recorder && (state == State.Starting || state == State.Recording))
-                    Failed("Recording stopped unexpectedly. Check your microphone and try again.");
+                    Failed(Ui.MicInterrupted);
             }));
             try
             {
                 using (var level = new Volume(mic.Id))
                     if (level.Muted || level.Percent == 0)
-                        throw new InvalidOperationException("Your microphone is muted or set to zero. Check Windows Sound settings.");
+                        throw new InvalidOperationException(Ui.MicMuted);
                 await session.StartAsync(mic);
                 if (recorder != session || closed) { session.Dispose(); return; }
                 elapsed.Restart();
                 timer.Start();
                 ShowState(State.Recording);
             }
-            catch (UnauthorizedAccessException) { Failed("Allow desktop apps to access the microphone in Windows privacy settings."); }
+            catch (UnauthorizedAccessException) { Failed(Ui.MicPermission); }
             catch (InvalidOperationException ex) { Failed(ex.Message); }
-            catch (Exception ex) { Failed($"Could not open the microphone ({ex.HResult:X8})."); }
+            catch (Exception ex) { Failed(string.Format(Ui.MicFailure, ex.HResult)); }
         }
 
         private async Task Stop()
@@ -162,7 +162,7 @@ namespace AudioHub
                 recorder = null;
                 Review(recording, elapsed.Elapsed);
             }
-            catch (Exception) { Failed("Could not finish recording. Check your microphone."); }
+            catch (Exception) { Failed(Ui.AudioFailure); }
         }
 
         internal void Review(byte[] recording, TimeSpan length)
@@ -190,12 +190,12 @@ namespace AudioHub
                 player = new MediaPlayer { AutoPlay = false };
                 player.CommandManager.IsEnabled = false;
                 player.MediaEnded += (p, _) => Finished(p, null);
-                player.MediaFailed += (p, _) => Finished(p, "Playback failed. Check the output device.");
+                player.MediaFailed += (p, _) => Finished(p, Ui.PlaybackFailed);
                 player.Source = media;
                 ShowState(State.Playing);
                 player.Play();
             }
-            catch (Exception) { StopListening("Could not play this recording. You can still save it."); }
+            catch (Exception) { StopListening(Ui.CanSave); }
         }
 
         private void Finished(MediaPlayer source, string message)
@@ -224,42 +224,42 @@ namespace AudioHub
             var dialog = new SaveFileDialog
             {
                 FileName = "AudioHub-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
-                DefaultExt = ".m4a", Filter = "M4A audio|*.m4a"
+                DefaultExt = ".m4a", Filter = Ui.M4aFilter + "|*.m4a"
             };
             if (dialog.ShowDialog(View) != true) return;
             try
             {
                 File.WriteAllBytes(dialog.FileName, audio);
                 saved = true;
-                hint.Text = "Recording saved on this PC.";
+                hint.Text = Ui.Saved;
             }
-            catch (Exception) { hint.Text = "Could not save the file. Choose another location."; }
+            catch (Exception) { hint.Text = Ui.SaveFailed; }
         }
 
         private async Task Send()
         {
             if (transfer != null) { transfer.Cancel(); return; }
             if (phone == null || audio == null || state != State.Ready) return;
-            if (MessageBox.Show(View, "Send this recording over Bluetooth to " + phone.Name + "?",
-                "Confirm transfer", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            if (MessageBox.Show(View, Ui.SendQuestion + phone.Name + "?",
+                Ui.ConfirmTransfer, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
                 != MessageBoxResult.Yes) return;
-            ShowState(State.Sending, "Accept the Bluetooth transfer on your phone.");
+            ShowState(State.Sending, Ui.AcceptTransfer);
             using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
             {
                 transfer = cts;
                 var progress = new Progress<int>(value =>
                 {
-                    if (transfer == cts) stage.Text = "Sending • " + value + "%";
+                    if (transfer == cts) stage.Text = Ui.Sending + value + "%";
                 });
                 try
                 {
                     await BluetoothShare.TransferAsync(phone, audio, progress, cts.Token);
                     saved = true;
-                    ShowState(State.Ready, "Your phone accepted the file. Open it on Android and choose Share → WhatsApp.");
+                    ShowState(State.Ready, Ui.TransferAccepted);
                 }
-                catch (OperationCanceledException) { ShowState(State.Ready, "Transfer canceled or timed out."); }
+                catch (OperationCanceledException) { ShowState(State.Ready, Ui.TransferCanceled); }
                 catch (InvalidOperationException ex) { ShowState(State.Ready, ex.Message); }
-                catch (Exception ex) { ShowState(State.Ready, $"Transfer unconfirmed ({ex.HResult:X8}). Try again or save the file."); }
+                catch (Exception ex) { ShowState(State.Ready, string.Format(Ui.TransferFailed, ex.HResult)); }
                 finally { transfer = null; }
             }
         }

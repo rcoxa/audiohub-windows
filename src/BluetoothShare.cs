@@ -18,16 +18,16 @@ namespace AudioHub
         internal static async Task<BluetoothDevice> ResolveAsync(Phone phone, CancellationToken token)
         {
             if (phone?.Container == null || phone.Container == Guid.Empty)
-                throw new InvalidOperationException("Windows could not identify the phone. Save the clip on this PC.");
+                throw new InvalidOperationException(Ui.NoContainer);
             var devices = await DeviceInformation.FindAllAsync(
                 BluetoothDevice.GetDeviceSelectorFromPairingState(true),
                 new[] { "System.Devices.Aep.ContainerId" }, DeviceInformationKind.AssociationEndpoint).AsTask(token);
             var matches = devices.Where(d => d.Properties.TryGetValue("System.Devices.Aep.ContainerId", out var value)
                 && value is Guid id && id == phone.Container.Value && d.Pairing.IsPaired).ToArray();
             if (matches.Length != 1)
-                throw new InvalidOperationException("Could not verify the Bluetooth destination. Refresh the list of phones.");
+                throw new InvalidOperationException(Ui.DestinationError);
             var paired = await BluetoothDevice.FromIdAsync(matches[0].Id).AsTask(token);
-            if (paired == null) throw new InvalidOperationException("Could not access the paired phone.");
+            if (paired == null) throw new InvalidOperationException(Ui.PhoneUnavailable);
             return paired;
         }
 
@@ -35,7 +35,7 @@ namespace AudioHub
         {
             var result = await device.GetRfcommServicesForIdAsync(RfcommServiceId.ObexObjectPush).AsTask(token);
             if (result.Error != BluetoothError.Success || result.Services.Count == 0)
-                throw new InvalidOperationException("Bluetooth file transfer is unavailable. Save the clip on this PC.");
+                throw new InvalidOperationException(Ui.TransferUnavailable);
             var service = result.Services[0];
             foreach (var other in result.Services.Skip(1)) other.Dispose();
             return service;
@@ -59,7 +59,7 @@ namespace AudioHub
                         token.ThrowIfCancellationRequested();
                         writer.WriteBytes(packet);
                         if (await writer.StoreAsync().AsTask(token) != packet.Length)
-                            throw new IOException("The Bluetooth transfer was interrupted.");
+                            throw new IOException(Ui.TransferInterrupted);
                         if (await reader.LoadAsync(3).AsTask(token) != 3) throw new EndOfStreamException();
                         var status = reader.ReadByte();
                         int length = reader.ReadUInt16();

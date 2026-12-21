@@ -92,7 +92,7 @@
     </Window.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   Focusable="False">
-    <StackPanel x:Name="Body" Margin="23,19,23,14">
+    <StackPanel x:Name="Body" Margin="23,19,23,14" MaxWidth="432">
         <Grid Margin="0,0,0,18">
             <StackPanel Orientation="Horizontal">
                 <Border Width="46" Height="46" CornerRadius="14" Margin="0,0,13,0">
@@ -108,15 +108,25 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="AudioHub" FontWeight="Bold" FontSize="24" Margin="0,-4,0,0"/>
-                    <TextBlock Text="Bluetooth audio" Style="{StaticResource Small}"/>
+                    <TextBlock Text="{DynamicResource Text.BluetoothAudio}" Style="{StaticResource Small}"/>
                 </StackPanel>
             </StackPanel>
-            <Border x:Name="Pill" CornerRadius="16" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="12,6">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Button x:Name="LanguagePicker" Style="{StaticResource Link}" Margin="0,0,8,0"
+                    ToolTip="{DynamicResource Text.LanguageTitle}" AutomationProperties.Name="{DynamicResource Text.LanguageTitle}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" FontSize="14" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="LanguageCode"/>
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="10" Margin="5,1,0,0"/>
+                </StackPanel>
+            </Button>
+            <Border x:Name="Pill" CornerRadius="16" VerticalAlignment="Center" Padding="12,6">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="StateDot" Height="8" Width="8" Margin="0,0,7,0"/>
                     <TextBlock x:Name="StateText" FontWeight="SemiBold" FontSize="13"/>
                 </StackPanel>
             </Border>
+            </StackPanel>
         </Grid>
         <Border Style="{StaticResource Card}">
             <StackPanel>
@@ -131,18 +141,18 @@
                               Width="18" Height="28" HorizontalAlignment="Center"/>
                     </Border>
                     <Button x:Name="Source" Grid.Column="1" HorizontalContentAlignment="Left" Padding="3,1"
-                            ToolTip="Choose a paired phone" Foreground="#192237">
+                            ToolTip="{DynamicResource Text.ChoosePhone}" Foreground="#192237">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource Small}" Text="Phone"/>
+                            <TextBlock Style="{StaticResource Small}" Text="{DynamicResource Text.PhoneLabel}"/>
                             <DockPanel>
                                 <TextBlock x:Name="Chevron" DockPanel.Dock="Right" Style="{StaticResource Icon}" FontSize="12"
                                            Text="&#xE70D;" Margin="10,3,0,0"/>
-                                <TextBlock x:Name="PhoneName" Text="Searching…" TextTrimming="CharacterEllipsis" FontSize="17"/>
+                                <TextBlock x:Name="PhoneName" Text="{DynamicResource Text.SearchingPhones}" TextTrimming="CharacterEllipsis" FontSize="17"/>
                             </DockPanel>
                         </StackPanel>
                     </Button>
                     <Button x:Name="Refresh" Grid.Column="2" Width="38" Height="38" Background="#F5F6FB"
-                            ToolTip="Refresh phones and audio devices" AutomationProperties.Name="Refresh phones and audio devices">
+                            ToolTip="{DynamicResource Text.RefreshDevices}" AutomationProperties.Name="{DynamicResource Text.RefreshDevices}">
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;"/>
                     </Button>
                 </Grid>
@@ -150,27 +160,41 @@
                         Background="{StaticResource Accent}" Foreground="White">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="ConnectGlyph" Style="{StaticResource Icon}" Text="&#xE702;" Margin="0,0,8,0"/>
-                        <TextBlock x:Name="ConnectLabel" Text="Connect phone"/>
+                        <TextBlock x:Name="ConnectLabel" Text="{DynamicResource Text.Connect}"/>
                     </StackPanel>
                 </Button>
                 <TextBlock x:Name="Message" Style="{StaticResource Small}" Margin="0,11,0,0"
                            TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                <Grid Margin="0,10,0,0">
+                    <CheckBox x:Name="AutoRetry" IsChecked="True" HorizontalAlignment="Left" VerticalAlignment="Center"
+                              VerticalContentAlignment="Center" FontSize="13" Foreground="{StaticResource Grey}"
+                              ToolTip="{DynamicResource Text.AutoRetryHint}" Content="{DynamicResource Text.AutoRetry}"/>
+                    <Button x:Name="RetryNow" HorizontalAlignment="Right" Style="{StaticResource Link}"
+                            Visibility="Collapsed" Padding="8,3"/>
+                </Grid>
+                <Button x:Name="Repair" Style="{StaticResource Link}" Visibility="Collapsed" HorizontalAlignment="Center"
+                        Margin="0,6,0,-4" ToolTip="{DynamicResource Text.RepairHint}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE777;" FontSize="14" Margin="0,0,6,0"/>
+                        <TextBlock Text="{DynamicResource Text.Repair}"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Border>
         <Grid Margin="1,17,-7,1">
-            <TextBlock FontSize="18" FontWeight="SemiBold" Text="Audio devices" VerticalAlignment="Center"/>
+            <TextBlock FontSize="18" FontWeight="SemiBold" Text="{DynamicResource Text.Devices}" VerticalAlignment="Center"/>
             <Button x:Name="SoundSettings" Style="{StaticResource Link}" HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Sound settings"/>
+                    <TextBlock Text="{DynamicResource Text.SoundSettings}"/>
                     <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE8A7;" Margin="7,2,0,0"/>
                 </StackPanel>
             </Button>
         </Grid>
-        <TextBlock Style="{StaticResource Small}" Text="Your choices set the Windows defaults for media and calls."
+        <TextBlock Style="{StaticResource Small}" Text="{DynamicResource Text.Defaults}"
                    TextWrapping="Wrap" Margin="1,0,0,11"/>
         <Border Style="{StaticResource Card}" Padding="1">
             <StackPanel>
-            <Button x:Name="Playback" Style="{StaticResource Device}" AutomationProperties.Name="Choose an output device">
+            <Button x:Name="Playback" Style="{StaticResource Device}" AutomationProperties.Name="{DynamicResource Text.ChoosePlayback}">
                 <DockPanel>
                     <Border DockPanel.Dock="Left" Width="36" Height="36" Background="#EFEDFF" CornerRadius="10" Margin="0,0,12,0">
                         <TextBlock HorizontalAlignment="Center" Style="{StaticResource Icon}" Foreground="{StaticResource Accent}"
@@ -179,13 +203,13 @@
                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="13"
                                Margin="9,0,1,0" Foreground="{StaticResource Grey}"/>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource Small}" Text="Play through"/>
+                        <TextBlock Style="{StaticResource Small}" Text="{DynamicResource Text.PlayThrough}"/>
                         <TextBlock x:Name="PlaybackName" FontSize="14" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40" Margin="0,2,0,0"/>
                     </StackPanel>
                 </DockPanel>
             </Button>
                 <Border Background="{StaticResource Line}" Height="1" Margin="15,0"/>
-            <Button x:Name="Microphone" Style="{StaticResource Device}" AutomationProperties.Name="Choose a microphone">
+            <Button x:Name="Microphone" Style="{StaticResource Device}" AutomationProperties.Name="{DynamicResource Text.ChooseMicrophone}">
                 <DockPanel>
                     <Border DockPanel.Dock="Left" Width="36" Height="36" Background="#EFEDFF" CornerRadius="10" Margin="0,0,12,0">
                         <TextBlock HorizontalAlignment="Center" Style="{StaticResource Icon}" Foreground="{StaticResource Accent}"
@@ -194,7 +218,7 @@
                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="13"
                                Margin="9,0,1,0" Foreground="{StaticResource Grey}"/>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Style="{StaticResource Small}" Text="Microphone"/>
+                        <TextBlock Style="{StaticResource Small}" Text="{DynamicResource Text.MicLabel}"/>
                         <TextBlock x:Name="MicrophoneName" FontSize="14" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40" Margin="0,2,0,0"/>
                     </StackPanel>
                 </DockPanel>
@@ -204,19 +228,19 @@
         <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,12,16,10">
             <StackPanel>
                 <Grid>
-                    <TextBlock Text="Windows volume" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock Text="{DynamicResource Text.VolumeLabel}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
                     <StackPanel x:Name="Meter" Orientation="Horizontal" HorizontalAlignment="Right" Height="14"
-                                ToolTip="Combined output level for phone and PC audio"/>
+                                ToolTip="{DynamicResource Text.MeterHint}"/>
                 </Grid>
                 <DockPanel Margin="-5,7,0,0">
-                    <Button x:Name="Mute" Width="34" Height="34" DockPanel.Dock="Left" ToolTip="Mute or unmute playback">
+                    <Button x:Name="Mute" Width="34" Height="34" DockPanel.Dock="Left" ToolTip="{DynamicResource Text.MuteHint}">
                         <TextBlock x:Name="Speaker" Style="{StaticResource Icon}" FontSize="19" Text="&#xE995;"/>
                     </Button>
                     <TextBlock x:Name="Percent" Text="–" DockPanel.Dock="Right" Width="48" TextAlignment="Right"
                                VerticalAlignment="Center" FontWeight="SemiBold"/>
                     <Slider x:Name="Level" Margin="7,0,0,0" Minimum="0" Maximum="100" TickFrequency="1"
                             IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" VerticalAlignment="Center"
-                            Height="28" Cursor="Hand" AutomationProperties.Name="Windows volume">
+                            Height="28" Cursor="Hand" AutomationProperties.Name="{DynamicResource Text.VolumeLabel}">
                         <Slider.Template>
                             <ControlTemplate TargetType="Slider">
                                 <Grid>
@@ -255,35 +279,35 @@
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
             <Button x:Name="Record" Height="42" FontSize="13" Background="{StaticResource Accent}" Foreground="White"
-                    ToolTip="Record, preview, save or send a voice clip to your phone">
+                    ToolTip="{DynamicResource Text.RecordHint}">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse Fill="White" Width="9" Height="9" Margin="0,1,7,0"/>
-                    <TextBlock Text="Record audio"/>
+                    <TextBlock Text="{DynamicResource Text.Record}"/>
                 </StackPanel>
             </Button>
             <Button x:Name="WhatsApp" Grid.Column="2" FontSize="13" Background="#DBF4EB" Foreground="#07664E"
-                    ToolTip="Open WhatsApp Web to record with your PC microphone">
+                    ToolTip="{DynamicResource Text.WhatsAppHint}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="WhatsApp Web"/>
                     <TextBlock Style="{StaticResource Icon}" Text="&#xE8A7;" FontSize="11" Margin="6,2,0,0"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="Calls" Grid.Column="4" FontSize="13" Background="#E9E6FF" ToolTip="Manage calls with Phone Link">
+            <Button x:Name="Calls" Grid.Column="4" FontSize="13" Background="#E9E6FF" ToolTip="{DynamicResource Text.CallsHint}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Icon}" Text="&#xE717;" FontSize="14" Margin="0,0,6,0"/>
-                    <TextBlock Text="Calls"/>
+                    <TextBlock Text="{DynamicResource Text.Calls}"/>
                 </StackPanel>
             </Button>
         </Grid>
         <Grid Margin="-6,10,-6,0">
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="BluetoothSettings" Style="{StaticResource Link}" ToolTip="Bluetooth settings">
+                <Button x:Name="BluetoothSettings" Style="{StaticResource Link}" ToolTip="{DynamicResource Text.BluetoothSettings}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE702;" FontSize="14" Margin="0,0,5,0"/>
                         <TextBlock Text="Bluetooth"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Mixer" Style="{StaticResource Link}" Margin="5,0,0,0" ToolTip="Windows volume mixer">
+                <Button x:Name="Mixer" Style="{StaticResource Link}" Margin="5,0,0,0" ToolTip="{DynamicResource Text.MixerHint}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE9E9;" FontSize="14" Margin="0,0,6,0"/>
                         <TextBlock Text="Mixer"/>
@@ -291,10 +315,10 @@
                 </Button>
             </StackPanel>
             <Button x:Name="Hide" Style="{StaticResource Link}" HorizontalAlignment="Right"
-                    Foreground="{StaticResource Grey}" ToolTip="Keep receiving audio in the system tray">
+                    Foreground="{StaticResource Grey}" ToolTip="{DynamicResource Text.HideHint}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="13" Margin="0,1,7,0"/>
-                    <TextBlock Text="Minimize to tray"/>
+                    <TextBlock Text="{DynamicResource Text.Hide}"/>
                 </StackPanel>
             </Button>
         </Grid>

@@ -1,27 +1,27 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AudioHub — Calls" Width="468" SizeToContent="Height" ResizeMode="NoResize"
+        Title="{DynamicResource Text.CallsTitle}" Width="468" SizeToContent="Height" ResizeMode="NoResize"
         Background="#F5F6FB" Foreground="#192237" FontFamily="Segoe UI" FontSize="14"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="22">
-            <TextBlock Text="Phone calls" FontWeight="Bold" FontSize="22"/>
-            <TextBlock Text="Open Calls in Phone Link and grant access on Android. Answer incoming calls from the Windows notification."
+            <TextBlock Text="{DynamicResource Text.PhoneCalls}" FontWeight="Bold" FontSize="22"/>
+            <TextBlock Text="{DynamicResource Text.CallsHelp}"
                        TextWrapping="Wrap" Margin="0,6,0,14"/>
             <Border Style="{DynamicResource Card}">
                 <StackPanel>
-                    <TextBlock Text="Selected output" Style="{DynamicResource Small}"/>
+                    <TextBlock Text="{DynamicResource Text.SelectedOutput}" Style="{DynamicResource Small}"/>
                     <TextBlock x:Name="Output" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,2,0,11"/>
-                    <TextBlock Text="Selected microphone" Style="{DynamicResource Small}"/>
+                    <TextBlock Text="{DynamicResource Text.SelectedMic}" Style="{DynamicResource Small}"/>
                     <TextBlock x:Name="Input" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,2,0,11"/>
                     <TextBlock x:Name="Difference" TextWrapping="Wrap" Foreground="#5145CF" FontSize="13"/>
                 </StackPanel>
             </Border>
-            <TextBlock Text="Use a USB or wired headset. Phone Link does not support relaying Android phone calls to a Bluetooth headset."
+            <TextBlock Text="{DynamicResource Text.CallsWarning}"
                        TextWrapping="Wrap" Margin="0,12,0,13" Style="{DynamicResource Small}"/>
-            <Button x:Name="Apply" Height="43" Foreground="White" Background="{DynamicResource Accent}" Content="Use for calls and open Phone Link"/>
-            <Button x:Name="Keep" Height="37" Content="Open without changing defaults" Margin="0,6,0,0"/>
+            <Button x:Name="Apply" Height="43" Foreground="White" Background="{DynamicResource Accent}" Content="{DynamicResource Text.CallsApply}"/>
+            <Button x:Name="Keep" Height="37" Content="{DynamicResource Text.CallsKeep}" Margin="0,6,0,0"/>
         </StackPanel>
     </ScrollViewer>
 </Window>

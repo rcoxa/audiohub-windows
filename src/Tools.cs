@@ -25,7 +25,7 @@ namespace AudioHub
         public static void OpenWeb(Window owner, string uri)
         {
             try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
-            catch (Exception) { MessageBox.Show(owner, "Open this address in your browser — " + uri, "AudioHub"); }
+            catch (Exception) { MessageBox.Show(owner, Ui.OpenAddress + uri, "AudioHub"); }
         }
 
         private static void UseForCalls(Endpoint output, Endpoint input)
@@ -43,20 +43,20 @@ namespace AudioHub
         public static Window Calls(Window owner, Endpoint output, Endpoint input)
         {
             var dialog = Dialog(owner, "Calls.xaml");
-            ((TextBlock)dialog.FindName("Output")).Text = output?.Name ?? "No output selected";
-            ((TextBlock)dialog.FindName("Input")).Text = input?.Name ?? "No microphone selected";
+            ((TextBlock)dialog.FindName("Output")).Text = output?.Name ?? Ui.NoOutputSelected;
+            ((TextBlock)dialog.FindName("Input")).Text = input?.Name ?? Ui.NoMicSelected;
             var status = (TextBlock)dialog.FindName("Difference");
             var apply = (Button)dialog.FindName("Apply");
             var keep = (Button)dialog.FindName("Keep");
             bool ready = output != null && input != null;
             bool matches = ready && output.IsCommunications && input.IsCommunications;
-            status.Text = !ready ? "Connect an output device and a microphone to use them for calls."
-                : matches ? "Windows already uses these devices for calls."
-                : "Windows uses different devices for calls. You can switch to the devices shown above.";
+            status.Text = !ready ? Ui.CallsNeedPair
+                : matches ? Ui.CallsMatch
+                : Ui.CallsDiffer;
             apply.IsEnabled = ready;
             if (matches)
             {
-                apply.Content = "Open Phone Link";
+                apply.Content = Ui.OpenPhoneLink;
                 keep.Visibility = Visibility.Collapsed;
             }
             RoutedEventHandler open = async (s, e) =>
@@ -66,7 +66,7 @@ namespace AudioHub
                     try { UseForCalls(output, input); }
                     catch (Exception)
                     {
-                        status.Text = "Could not apply these devices. Check Windows Sound settings.";
+                        status.Text = Ui.CallsApplyFailed;
                         return;
                     }
                 }
@@ -75,7 +75,7 @@ namespace AudioHub
                 try { launched = await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-phone:")); }
                 catch (Exception) { }
                 if (!launched)
-                    OpenWeb(owner, "https://support.microsoft.com/en-us/windows/apps/phonelink/setting-up-calls-in-the-phone-link");
+                    OpenWeb(owner, "https://support.microsoft.com/" + (Ui.Portuguese ? "pt-br" : "en-us") + "/windows/apps/phonelink/setting-up-calls-in-the-phone-link");
                 if (dialog.IsVisible) dialog.Close();
             };
             apply.Click += open;

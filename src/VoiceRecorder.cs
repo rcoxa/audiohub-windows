@@ -21,12 +21,12 @@ namespace AudioHub
         internal static async Task<string> CaptureIdAsync(Endpoint mic)
         {
             if (mic == null || mic.Flow != Flow.Capture)
-                throw new InvalidOperationException("Select a microphone before recording.");
+                throw new InvalidOperationException(Ui.ChooseMicBeforeRecord);
             var inputs = await DeviceInformation.FindAllAsync(MediaDevice.GetAudioCaptureSelector());
             var input = inputs.SingleOrDefault(d => d.IsEnabled &&
                 d.Id.IndexOf("#" + mic.Id + "#", StringComparison.OrdinalIgnoreCase) >= 0);
             if (input == null)
-                throw new InvalidOperationException("The selected microphone is no longer available.");
+                throw new InvalidOperationException(Ui.MicUnavailable);
             return input.Id;
         }
 
@@ -59,7 +59,7 @@ namespace AudioHub
                 await capture.StopRecordAsync();
                 CloseMic();
                 if (buffer.Size == 0 || buffer.Size > 32 * 1024 * 1024)
-                    throw new InvalidOperationException("Could not finish recording. Check the microphone and try again.");
+                    throw new InvalidOperationException(Ui.RecordingFailed);
                 using (var reader = new DataReader(buffer.GetInputStreamAt(0)))
                 {
                     var length = (uint)buffer.Size;

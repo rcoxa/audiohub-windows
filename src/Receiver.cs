@@ -17,20 +17,21 @@ namespace AudioHub
     }
 
     // Owned by the UI thread. A late completion must never revive a closed connection.
-    internal sealed class Receiver : IDisposable
+    internal sealed class Receiver : IPlayback
     {
         private AudioPlaybackConnection link;
         private CancellationTokenSource attempt;
         private SynchronizationContext owner;
         public event Action Lost;
 
-        public static async Task<Phone[]> FindAsync()
+        public static async Task<Phone[]> FindAsync(CancellationToken cancel = default)
         {
             var selector = AudioPlaybackConnection.GetDeviceSelector();
-            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
-                var devices = await DeviceInformation.FindAllAsync(selector,
-                    new[] { "System.Devices.ContainerId" }).AsTask(timeout.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                var devices = await Bounded.Wait(DeviceInformation.FindAllAsync(selector,
+                    new[] { "System.Devices.ContainerId" }).AsTask(timeout.Token), timeout.Token);
                 return devices.Where(d => d.IsEnabled).Select(d => new Phone(d.Id, d.Name,
                     d.Properties.TryGetValue("System.Devices.ContainerId", out var id) ? id as Guid? : null))
                     .OrderBy(p => p.Name).ThenBy(p => p.Id).ToArray();
@@ -46,36 +47,42 @@ namespace AudioHub
             }
         }
 
-        public async Task ConnectAsync(Phone phone)
+        public async Task ConnectAsync(Phone phone, CancellationToken cancel)
         {
             Dispose();
             owner = SynchronizationContext.Current;
-            using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25)))
+            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel))
             {
+                cts.CancelAfter(TimeSpan.FromSeconds(18));
                 attempt = cts;
                 try
                 {
                     var current = AudioPlaybackConnection.TryCreateFromId(phone.Id);
                     if (current == null)
-                        throw new InvalidOperationException("Check that Bluetooth is on and the phone is paired.");
+                        throw new LinkFailure(() => Ui.CheckPairing);
                     link = current;
                     if (owner != null) current.StateChanged += OnStateChanged;
-                    await current.StartAsync().AsTask(cts.Token);
+                    await Bounded.Wait(current.StartAsync().AsTask(cts.Token), cts.Token);
                     cts.Token.ThrowIfCancellationRequested();
-                    var result = await current.OpenAsync().AsTask(cts.Token);
+                    var result = await Bounded.Wait(current.OpenAsync().AsTask(cts.Token), cts.Token);
                     cts.Token.ThrowIfCancellationRequested();
                     switch (result.Status)
                     {
                         case AudioPlaybackConnectionOpenResultStatus.Success:
+                            // Some drivers report success just before publishing the Opened state.
+                            for (int i = 0; i < 8 && !Opened; i++) await Task.Delay(100, cts.Token);
+                            cts.Token.ThrowIfCancellationRequested();
                             if (Opened) return;
-                            throw new InvalidOperationException("The phone ended the connection. Try again.");
+                            throw new LinkFailure(() => Ui.PhoneClosed);
                         case AudioPlaybackConnectionOpenResultStatus.DeniedBySystem:
-                            throw new InvalidOperationException("Windows declined the connection. Check Bluetooth settings.");
+                            throw new LinkFailure(() => Ui.Denied, false);
                         case AudioPlaybackConnectionOpenResultStatus.RequestTimedOut:
                             throw new TimeoutException();
                         default:
+                            if (result.ExtendedError?.HResult == unchecked((int)0x80070016))
+                                throw new LinkFailure(() => Ui.ReceiverUnavailable);
                             var code = result.ExtendedError?.HResult.ToString("X8") ?? "A2DP";
-                            throw new InvalidOperationException("Connection failed (" + code + "). Check Bluetooth on your phone.");
+                            throw new LinkFailure(() => string.Format(Ui.UnknownConnection, code));
                     }
                 }
                 catch

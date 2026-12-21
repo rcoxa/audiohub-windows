@@ -35,7 +35,7 @@ namespace AudioHub
             if (reply.Length < 3 || reply.Length != reply[1] * 256 + reply[2])
                 throw new InvalidDataException();
             if (reply[0] != expected)
-                throw new InvalidOperationException($"The phone did not confirm the transfer (0x{reply[0]:X2}).");
+                throw new InvalidOperationException(string.Format(Ui.Rejected, reply[0]));
             return reply;
         }
 

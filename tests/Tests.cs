@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,14 +22,206 @@ namespace AudioHub
             {
                 CheckTransfer().GetAwaiter().GetResult();
                 CheckMenus();
-                CheckViews(args.Contains("--preview"));
-                Console.WriteLine("Passed offline transfer, device menu and window tests.");
+                CheckRecovery().GetAwaiter().GetResult();
+                CheckRepair().GetAwaiter().GetResult();
+                CheckSignal();
+                CheckLanguages(args.Contains("--preview"));
+                Console.WriteLine("Passed offline transfer, device menu, reconnection, repair consent, signal and bilingual UI tests.");
                 return 0;
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine(ex.Message);
                 return 1;
+            }
+        }
+
+        private sealed class FakePlayback : IPlayback
+        {
+            public bool Opened { get; private set; }
+            public int Attempts;
+            public Phone Last;
+            public Exception Failure;
+            public event Action Lost;
+            public Task ConnectAsync(Phone phone, CancellationToken cancel)
+            {
+                cancel.ThrowIfCancellationRequested();
+                Attempts++;
+                if (Failure != null) throw Failure;
+                Last = phone;
+                Opened = true;
+                return Task.CompletedTask;
+            }
+            public void Drop() { Opened = false; Lost?.Invoke(); }
+            public void Dispose() { Opened = false; }
+        }
+
+        private static async Task CheckRecovery()
+        {
+            long tick = 0;
+            var first = new Phone("old", "Phone", Guid.NewGuid());
+            var fresh = new Phone("new", first.Name, first.Container);
+            var other = new Phone("other", first.Name, Guid.NewGuid());
+            var available = new[] { first };
+            var fake = new FakePlayback();
+            using (var link = new Connection(fake, _ => Task.FromResult(available), () => tick))
+            {
+                await link.StartAsync(first);
+                Check(link.Live && fake.Last == first, "Initial link failed.");
+                fake.Drop();
+                Check(link.State == Phase.Waiting && link.Remaining == 2, "Loss did not schedule a retry.");
+                available = new[] { other };
+                tick += 2000;
+                await link.PollAsync();
+                Check(fake.Attempts == 1 && link.Remaining == 5 && link.Error != null, "Wrong phone or retry delay.");
+                available = new[] { other, fresh };
+                tick += 5000;
+                await link.PollAsync();
+                Check(link.Live && fake.Last == fresh && link.Error == null, "Failed to renew the device handle.");
+                fake.Drop();
+                await link.RetryNowAsync();
+                Check(link.Live && fake.Attempts == 3, "Immediate retry failed.");
+                fake.Drop();
+                link.Stop();
+                tick += 120000;
+                await link.PollAsync();
+                Check(link.State == Phase.Idle && fake.Attempts == 3, "Manual stop triggered a retry.");
+                fake.Failure = new TimeoutException();
+                await link.StartAsync(fresh);
+                Check(link.State == Phase.Waiting && link.Error == Ui.ConnectionTimeout, "Missing timeout.");
+                await link.RetryNowAsync();
+                Check(link.State == Phase.Idle && link.Error != null, "Manual failure was hidden.");
+                fake.Failure = new UnauthorizedAccessException();
+                await link.StartAsync(fresh);
+                Check(link.State == Phase.Idle && link.Error == Ui.Denied, "Access denial was retried.");
+                fake.Failure = null;
+                link.SetAutoRetry(false);
+                await link.StartAsync(fresh);
+                int before = fake.Attempts;
+                await link.RetryNowAsync();
+                Check(link.Live && fake.Attempts == before + 1 && fake.Last == fresh, "Live restart failed.");
+                var reopen = link.RetryNowAsync();
+                link.Stop();
+                await reopen;
+                Check(link.State == Phase.Idle && fake.Attempts == before + 1, "Cancel during teardown was ignored.");
+                await link.StartAsync(fresh);
+                fake.Drop();
+                Check(link.State == Phase.Idle && link.Error == Ui.ConnectionDropped, "Auto retry opt-out ignored.");
+            }
+
+            var delayed = new TaskCompletionSource<Phone[]>();
+            using (var link = new Connection(fake, _ => delayed.Task))
+            {
+                var setup = link.StartAsync(first);
+                link.Stop();
+                delayed.SetResult(new[] { first });
+                await setup;
+                Check(!link.Live && link.State == Phase.Idle, "Late discovery revived a canceled request.");
+            }
+            using (var cancel = new CancellationTokenSource())
+            {
+                var operation = new TaskCompletionSource<int>();
+                var setup = Bounded.Wait(operation.Task, cancel.Token);
+                cancel.Cancel();
+                Check(await Task.WhenAny(setup, Task.Delay(1000)) == setup, "Unresponsive driver blocked cancellation.");
+                try { await setup; throw new Exception("Missing cancellation."); }
+                catch (OperationCanceledException) { }
+                operation.SetResult(0);
+            }
+        }
+
+        private static async Task CheckRepair()
+        {
+            var phone = new Phone("original", "Phone", Guid.NewGuid());
+            var replacement = new Phone("new", "Phone", phone.Container);
+            var other = new Phone("other", "Phone", Guid.NewGuid());
+            var available = new[] { phone };
+            var fake = new FakePlayback { Failure = new TimeoutException() };
+            int restarts = 0;
+            Func<Task<RepairResult>> repair = () => { restarts++; return Task.FromResult(RepairResult.Success); };
+            using (var link = new Connection(fake, _ => Task.FromResult(available)))
+            {
+                await link.RepairAsync(() => true, repair);
+                Check(restarts == 0 && !link.CanRepair, "Repair available before choosing a target.");
+                await link.StartAsync(phone);
+                Check(link.CanRepair && restarts == 0, "Repair missing during retry or started without consent.");
+                await link.RetryNowAsync();
+                Check(link.State == Phase.Idle && link.CanRepair && restarts == 0, "Final failure did not offer repair.");
+                await link.RepairAsync(() => false, repair);
+                Check(restarts == 0 && fake.Attempts == 2 && link.Error == Ui.ConnectionTimeout, "Decline changed the link.");
+                await link.RepairAsync(() => true, () => Task.FromResult(RepairResult.Canceled));
+                Check(link.Error == Ui.RepairCanceled && link.CanRepair && fake.Attempts == 2, "Elevation denied.");
+                await link.RepairAsync(() => true, () => Task.FromResult(RepairResult.Failed));
+                Check(link.Error == Ui.RepairFailed && link.CanRepair && fake.Attempts == 2, "Service failure hidden.");
+                available = new[] { other, replacement };
+                fake.Failure = null;
+                await link.RepairAsync(() => true, repair);
+                Check(restarts == 1 && fake.Attempts == 3 && link.Live && fake.Last == replacement, "Wrong repair target.");
+                await link.RepairAsync(() => false, repair);
+                Check(link.Live && restarts == 1, "Decline interrupted playback.");
+                await link.RepairAsync(() => true, () => Task.FromResult(RepairResult.Canceled));
+                Check(link.Live && fake.Attempts == 3, "Canceled elevation interrupted playback.");
+                var finish = new TaskCompletionSource<RepairResult>();
+                var inProgress = link.RepairAsync(() => true, () => finish.Task);
+                Check(link.State == Phase.Repairing && !link.CanRepair, "Repair did not protect against double clicks.");
+                await link.RepairAsync(() => true, repair);
+                link.Stop();
+                finish.SetResult(RepairResult.Success);
+                await inProgress;
+                Check(fake.Attempts == 3 && !link.Live && restarts == 1, "Closed application reconnected.");
+            }
+            Check(BluetoothRepair.RunHelper(new[] { BluetoothRepair.Command }) != 0, "Missing ticket accepted.");
+            Check(BluetoothRepair.RunHelper(new[] { BluetoothRepair.Command, "invalid" }) != 0, "Bad ticket accepted.");
+        }
+
+        private static void CheckSignal()
+        {
+            Check(PhoneSignal.Matches("Microphone (Phone A2DP SNK)", "Phone"), "Missing phone session.");
+            Check(PhoneSignal.Matches("Phone A2DP SNK", "phone"), "Case-sensitive match.");
+            Check(!PhoneSignal.Matches("Microphone (Other Phone A2DP SNK)", "Phone"), "Matched another device.");
+            Check(!PhoneSignal.Matches("Phone", "Phone"), "Matched a desktop app.");
+            Check(PhoneSignal.Classify(true, 5000, 0) == Signal.Muted, "Mute ignored.");
+            Check(PhoneSignal.Classify(false, 0, -1) == Signal.Unknown, "Initial silence misclassified.");
+            Check(PhoneSignal.Classify(false, 2000, 50) == Signal.Playing, "Missing peak.");
+            Check(PhoneSignal.Classify(false, 10000, 3000) == Signal.Quiet, "Old peak retained.");
+        }
+
+        private static void CheckLanguages(bool preview)
+        {
+            var path = Path.GetFullPath(Path.Combine("build", "test-language.txt"));
+            Check(Ui.IsPortuguese(Language.Automatic, new CultureInfo("pt-BR")), "Brazilian Portuguese not detected.");
+            Check(Ui.IsPortuguese(Language.Automatic, new CultureInfo("pt-PT")), "Portuguese not detected.");
+            Check(!Ui.IsPortuguese(Language.Automatic, new CultureInfo("de-DE")), "Fallback should be English.");
+            Check(!Ui.IsPortuguese(Language.English, new CultureInfo("pt-BR")), "Manual selection ignored.");
+            var fake = new FakePlayback();
+            var phone = new Phone("source", "Phone", Guid.NewGuid());
+            var link = new Connection(fake, _ => Task.FromResult(new[] { phone }));
+            using (var hub = new Hub(link))
+            {
+                link.StartAsync(phone).GetAwaiter().GetResult();
+                foreach (var language in new[] { Language.Portuguese, Language.English })
+                {
+                    Check(Ui.Select(language, path), "Preference could not be written.");
+                    Ui.Load(path);
+                    Check(Ui.Mode == language, "Language preference did not survive a restart.");
+                    hub.ApplyLanguage();
+                    Check(hub.Live && fake.Attempts == 1, "Language change interrupted the phone.");
+                    Check(((TextBlock)hub.View.FindName("ConnectLabel")).Text == Ui.Disconnect, "Incorrect button text.");
+                    Check(((CheckBox)hub.View.FindName("AutoRetry")).Content.ToString() == Ui.AutoRetry, "Stale XAML resource.");
+                    Check(((Button)hub.View.FindName("Repair")).Visibility == Visibility.Visible, "Silent connection repair missing.");
+                    Check(((Button)hub.View.FindName("Repair")).ToolTip.ToString() == Ui.RepairHint, "Stale repair language.");
+                    CheckViews(preview && language == Language.English);
+                }
+                fake.Drop();
+                Check(((Button)hub.View.FindName("Repair")).Visibility == Visibility.Visible, "Repair option hidden after loss.");
+                Check(((Button)hub.View.FindName("RetryNow")).Visibility == Visibility.Visible, "Retry control hidden.");
+                Check(((TextBlock)hub.View.FindName("Message")).Text.Contains("Retrying"), "Countdown missing.");
+                Ui.Select(Language.Portuguese, path);
+                hub.ApplyLanguage();
+                Check(((TextBlock)hub.View.FindName("Message")).Text.Contains("Nova tentativa"), "Retry not translated.");
+                Check(Ui.Select(Language.Automatic, path), "Failed to restore automatic mode.");
+                Ui.Load(path);
+                Check(Ui.Mode == Language.Automatic, "Automatic mode was lost.");
             }
         }
 
@@ -106,6 +300,9 @@ namespace AudioHub
                 var phone = new Phone("demo-phone", "Android phone", null);
                 var calls = Tools.Calls(view, output, input);
                 var voice = new VoiceDialog(view, input, phone);
+                Check(voice.View.Title == Ui.RecordTitle && calls.Title == Ui.CallsTitle, "Dialog language mismatch.");
+                Check(((Button)voice.View.FindName("MainAction")).Content.ToString() == Ui.StartRecording, "Stale recorder language.");
+                Check(voice.View.FindName("Discard") != null, "Missing discard button.");
                 Check(((Button)calls.FindName("Apply")).IsEnabled, "Calls dialog missing a device.");
                 Check(!((Button)voice.View.FindName("Send")).IsEnabled, "Transfer enabled before recording.");
                 calls.Close();
@@ -114,8 +311,8 @@ namespace AudioHub
                 ((TextBlock)view.FindName("PhoneName")).Text = phone.Name;
                 ((TextBlock)view.FindName("PlaybackName")).Text = output.Name;
                 ((TextBlock)view.FindName("MicrophoneName")).Text = input.Name;
-                ((TextBlock)view.FindName("ConnectLabel")).Text = "Connect phone";
-                ((TextBlock)view.FindName("Message")).Text = "Hear your phone and PC through the same headphones.";
+                ((TextBlock)view.FindName("ConnectLabel")).Text = Ui.Connect;
+                ((TextBlock)view.FindName("Message")).Text = Ui.ListenTogether;
                 ((Slider)view.FindName("Level")).Value = 60;
                 ((TextBlock)view.FindName("Percent")).Text = "60%";
                 RenderPreview(view);

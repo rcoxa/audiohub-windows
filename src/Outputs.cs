@@ -105,7 +105,7 @@ namespace AudioHub
         public static void Switch(Endpoint target, bool callsOnly = false)
         {
             if (target == null || !List(target.Flow).Any(o => o.Id == target.Id))
-                throw new InvalidOperationException("Reconnect the device and try again.");
+                throw new InvalidOperationException(Ui.RetryDevice);
             var roles = callsOnly ? new[] { 2 } : new[] { 0, 1, 2 };
             var originals = roles.ToDictionary(role => role, role => DefaultId(role, target.Flow));
             if (originals.Values.All(id => id == target.Id)) return;
@@ -115,7 +115,7 @@ namespace AudioHub
                 foreach (var role in roles)
                     if (DefaultId(role, target.Flow) != target.Id) policy.SetDefaultEndpoint(target.Id, role);
                 if (roles.Any(role => DefaultId(role, target.Flow) != target.Id))
-                    throw new InvalidOperationException("Choose a device in Windows Sound settings.");
+                    throw new InvalidOperationException(Ui.WindowsSoundDevice);
             }
             catch
             {
