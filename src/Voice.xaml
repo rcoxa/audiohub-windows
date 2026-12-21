@@ -1,0 +1,36 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AudioHub — Record audio" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        Background="#F5F6FB" Foreground="#192237" FontFamily="Segoe UI" FontSize="14"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="22">
+            <TextBlock Text="Voice recording" FontWeight="Bold" FontSize="22"/>
+            <TextBlock x:Name="Input" Style="{DynamicResource Small}" TextWrapping="Wrap" Margin="0,4,0,16"/>
+            <Border Style="{DynamicResource Card}">
+                <StackPanel>
+                    <TextBlock x:Name="Stage" Text="Ready to record" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="Duration" Text="00:00" FontWeight="SemiBold" FontSize="36"
+                               HorizontalAlignment="Center" Margin="0,0,0,13" Typography.NumeralAlignment="Tabular"/>
+                    <Button x:Name="MainAction" Height="43" Foreground="White" Background="{DynamicResource Accent}"
+                            Content="Start recording"/>
+                    <Grid x:Name="Review" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="Save" Height="37" Content="Save as…" Background="#EFEDFF"/>
+                        <Button x:Name="Discard" Grid.Column="2" Height="37" Content="Discard" Foreground="#AB3549" Background="#FDEFF2"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Bluetooth destination" FontWeight="SemiBold" Margin="0,16,0,4"/>
+            <TextBlock x:Name="Destination" TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <Button x:Name="Send" Height="41" Content="Send to phone" Background="#E8E5FF"/>
+            <TextBlock x:Name="Hint" Style="{DynamicResource Small}" TextWrapping="Wrap" Margin="0,12,0,0"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
