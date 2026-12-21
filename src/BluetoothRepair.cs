@@ -4,18 +4,21 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
 namespace AudioHub
 {
-    internal enum RepairResult { Success, Canceled, Failed }
+    internal enum RepairResult { Success = 0, Failed = 1, Canceled = 2, Unavailable = 3 }
 
     internal static class BluetoothRepair
     {
         internal const string Command = "--restart-bluetooth-audio";
+        internal const string PowerCommand = "--disable-bluetooth-power-saving";
         private const string Ticket = @"Local\AudioHub.Windows.Repair.";
         private const string ServiceName = "BthAvctpSvc";
 
@@ -25,9 +28,27 @@ namespace AudioHub
                 return new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator);
         }
 
+        internal static Task<RepairResult> RestartAsync() => LaunchAsync(Command, null);
+
+        internal static Task<RepairResult> DisablePowerSavingAsync(string adapterId) =>
+            string.IsNullOrWhiteSpace(adapterId) ? Task.FromResult(RepairResult.Unavailable) :
+            LaunchAsync(PowerCommand, adapterId);
+
+        // Bind consent to one operation and one radio. Only the random request
+        // ID is passed on the command line. No hardware ID is saved.
+        internal static string TicketName(string id, string adapterId)
+        {
+            if (adapterId == null) return Ticket + id;
+            using (var hash = SHA256.Create())
+            {
+                var bytes = Encoding.UTF8.GetBytes(id + "|" + adapterId.ToUpperInvariant());
+                return Ticket + "Power." + BitConverter.ToString(hash.ComputeHash(bytes));
+            }
+        }
+
         // Called only after confirmation. Keep the main application at its
         // original privilege level. No command shell or device input is used.
-        internal static Task<RepairResult> RestartAsync() => Task.Run(() =>
+        private static Task<RepairResult> LaunchAsync(string command, string adapterId) => Task.Run(() =>
         {
             try
             {
@@ -40,39 +61,49 @@ namespace AudioHub
                     EventWaitHandleRights.Synchronize, AccessControlType.Allow));
                 // A separate worker can finish starting the service even if the
                 // user closes the main window after the stop request.
-                using (var ticket = new EventWaitHandle(true, EventResetMode.AutoReset, Ticket + id, out bool created, access))
+                using (var ticket = new EventWaitHandle(true, EventResetMode.AutoReset, TicketName(id, adapterId), out bool created, access))
                 {
                     if (!created) return RepairResult.Failed;
                     var start = new ProcessStartInfo
                     {
                         FileName = Assembly.GetExecutingAssembly().Location,
-                        Arguments = Command + " " + id,
+                        Arguments = command + " " + id,
                         WorkingDirectory = Environment.SystemDirectory,
                         UseShellExecute = true,
                         Verb = "runas"
                     };
                     using (var worker = Process.Start(start))
-                        return worker != null && worker.WaitForExit(45000) && worker.ExitCode == 0
-                            ? RepairResult.Success : RepairResult.Failed;
+                    {
+                        if (worker == null || !worker.WaitForExit(45000)) return RepairResult.Failed;
+                        if (worker.ExitCode == (int)RepairResult.Unavailable) return RepairResult.Unavailable;
+                        return worker.ExitCode == 0 ? RepairResult.Success : RepairResult.Failed;
+                    }
                 }
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { return RepairResult.Canceled; }
             catch (Exception) { return RepairResult.Failed; }
         });
 
+        private static bool Consume(string name)
+        {
+            if (!EventWaitHandle.TryOpenExisting(name, EventWaitHandleRights.Synchronize, out var ticket)) return false;
+            using (ticket) return ticket.WaitOne(0);
+        }
+
         // The helper accepts only a one-use ticket from a pending request.
         // Running the command by itself cannot trigger a restart.
         internal static int RunHelper(string[] args)
         {
-            if (args.Length != 2 || args[0] != Command || !Guid.TryParseExact(args[1], "N", out var id)) return 1;
+            if (args.Length != 2 || (args[0] != Command && args[0] != PowerCommand) ||
+                !Guid.TryParseExact(args[1], "N", out var id)) return 1;
             try
             {
                 if (!Elevated()) return 1;
-                using (var ticket = EventWaitHandle.OpenExisting(Ticket + id.ToString("N"), EventWaitHandleRights.Synchronize))
-                {
-                    if (!ticket.WaitOne(0)) return 1;
-                    return RestartService() == RepairResult.Success ? 0 : 1;
-                }
+                string key = id.ToString("N");
+                if (args[0] == PowerCommand)
+                    return (int)Task.Run(() => BluetoothPower.ApplyAsync(
+                        adapter => Consume(TicketName(key, adapter)))).GetAwaiter().GetResult();
+                return Consume(TicketName(key, null)) ? (int)RestartService() : 1;
             }
             catch (Exception) { return 1; }
         }

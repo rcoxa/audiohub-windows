@@ -6,7 +6,7 @@ using System.Windows;
 
 [assembly: AssemblyTitle("AudioHub")]
 [assembly: AssemblyDescription("Bluetooth audio receiver for Windows")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace AudioHub
@@ -16,7 +16,7 @@ namespace AudioHub
         [STAThread]
         public static void Main(string[] args)
         {
-            if (args.Contains(BluetoothRepair.Command))
+            if (args.Contains(BluetoothRepair.Command) || args.Contains(BluetoothRepair.PowerCommand))
             {
                 Environment.ExitCode = BluetoothRepair.RunHelper(args);
                 return;

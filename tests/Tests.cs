@@ -25,8 +25,9 @@ namespace AudioHub
                 CheckRecovery().GetAwaiter().GetResult();
                 CheckRepair().GetAwaiter().GetResult();
                 CheckSignal();
+                CheckPower();
                 CheckLanguages(args.Contains("--preview"));
-                Console.WriteLine("Passed offline transfer, device menu, reconnection, repair consent, signal and bilingual UI tests.");
+                Console.WriteLine("Passed offline transfer, device menu, reconnection, repair consent, signal, adapter power and bilingual UI tests.");
                 return 0;
             }
             catch (Exception ex)
@@ -186,6 +187,76 @@ namespace AudioHub
             Check(PhoneSignal.Classify(false, 10000, 3000) == Signal.Quiet, "Old peak retained.");
         }
 
+        private static void CheckPower()
+        {
+            const string id = "radio";
+            Check(BluetoothPower.Matches(id, "RADIO_0", true), "Power setting not found.");
+            Check(!BluetoothPower.Matches(id, "radio-extra_0", true) &&
+                  !BluetoothPower.Matches(id, "radio_0", false) &&
+                  !BluetoothPower.Matches(id, "hub_0", true), "Matched a different device.");
+            Check(BluetoothRepair.TicketName("one", id) == BluetoothRepair.TicketName("one", "RADIO") &&
+                  BluetoothRepair.TicketName("one", id) != BluetoothRepair.TicketName("one", "other") &&
+                  BluetoothRepair.TicketName("one", id) != BluetoothRepair.TicketName("two", id) &&
+                  BluetoothRepair.TicketName("one", id) != BluetoothRepair.TicketName("one", null), "Consent is ambiguous.");
+            Check(BluetoothRepair.RunHelper(new[] { BluetoothRepair.PowerCommand, "invalid" }) != 0, "Invalid request accepted.");
+            int reads = 0, writes = 0;
+            PowerSaving state = PowerSaving.Enabled;
+            Func<string, bool, PowerSaving> setting = (adapter, write) =>
+            {
+                Check(adapter == id, "Touched an unapproved adapter.");
+                if (!write) { reads++; return state; }
+                writes++;
+                state = PowerSaving.Disabled;
+                return PowerSaving.Enabled;
+            };
+            Func<string, bool> consent = adapter => adapter == id;
+            var ids = new[] { "other", id };
+            Check(BluetoothPower.Apply(new[] { "other" }, consent, setting) == RepairResult.Unavailable && reads == 0, "Adapter removed.");
+            Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Success && reads == 2 && writes == 1, "Missing verification.");
+            Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Success && writes == 1, "Unnecessary write.");
+            state = PowerSaving.Unsupported;
+            Check(BluetoothPower.Apply(ids, consent, setting) == RepairResult.Unavailable && writes == 1, "Unsupported driver changed.");
+            Check(BluetoothPower.Apply(ids, consent, (adapter, write) => PowerSaving.Enabled) == RepairResult.Failed, "Unverified change reported.");
+        }
+
+        private static void CheckPowerDialog(Window owner)
+        {
+            var dialog = new PowerDialog(owner);
+            var apply = (Button)dialog.View.FindName("DisablePower");
+            var status = (TextBlock)dialog.View.FindName("PowerStatus");
+            var picker = (ComboBox)dialog.View.FindName("Radios");
+            Check(dialog.View.Title == Ui.PowerTitle && apply.Content.ToString() == Ui.DisablePower, "Power dialog language mismatch.");
+            dialog.Present(Array.Empty<LocalRadio>());
+            Check(!apply.IsEnabled && status.Text == Ui.NoRadio, "Missing adapter not handled.");
+            var first = new LocalRadio("a", "Bluetooth", PowerSaving.Unsupported);
+            var second = new LocalRadio("b", "Bluetooth", PowerSaving.Enabled);
+            dialog.Present(new[] { first, second });
+            Check(!apply.IsEnabled && picker.SelectedIndex == -1, "Multiple radios must require a selection.");
+            picker.SelectedIndex = 0;
+            Check(!apply.IsEnabled && status.Text == Ui.PowerUnsupported, "Unsupported adapter can be changed.");
+            picker.SelectedIndex = 1;
+            int requests = 0;
+            Func<string, Task<RepairResult>> change = id =>
+            {
+                requests++;
+                return Task.FromResult(id == "b" ? RepairResult.Success : RepairResult.Failed);
+            };
+            dialog.DisableAsync(_ => false, change).GetAwaiter().GetResult();
+            Check(apply.IsEnabled && requests == 0 && status.Text == Ui.PowerOn, "Declining changed the setting.");
+            dialog.DisableAsync(_ => true, _ => Task.FromResult(RepairResult.Canceled)).GetAwaiter().GetResult();
+            Check(apply.IsEnabled && status.Text == Ui.PowerCanceled && second.State == PowerSaving.Enabled, "Elevation denial ignored.");
+            dialog.DisableAsync(r => r == second, change).GetAwaiter().GetResult();
+            Check(!apply.IsEnabled && requests == 1 && status.Text == Ui.PowerOff, "Power confirmation failed.");
+            dialog.DisableAsync(_ => true, change).GetAwaiter().GetResult();
+            Check(requests == 1, "Already disabled setting changed.");
+            var restricted = new LocalRadio("restricted", "Bluetooth", PowerSaving.NeedsAdmin);
+            dialog.Present(new[] { restricted });
+            Check(apply.IsEnabled && status.Text == Ui.PowerAdmin, "Permission state hidden.");
+            dialog.DisableAsync(_ => true, _ => Task.FromResult(RepairResult.Unavailable)).GetAwaiter().GetResult();
+            Check(!apply.IsEnabled && status.Text == Ui.PowerMissing, "Missing adapter not reported.");
+            dialog.View.Close();
+        }
+
         private static void CheckLanguages(bool preview)
         {
             var path = Path.GetFullPath(Path.Combine("build", "test-language.txt"));
@@ -210,6 +281,8 @@ namespace AudioHub
                     Check(((CheckBox)hub.View.FindName("AutoRetry")).Content.ToString() == Ui.AutoRetry, "Stale XAML resource.");
                     Check(((Button)hub.View.FindName("Repair")).Visibility == Visibility.Visible, "Silent connection repair missing.");
                     Check(((Button)hub.View.FindName("Repair")).ToolTip.ToString() == Ui.RepairHint, "Stale repair language.");
+                    Check(((Button)hub.View.FindName("Power")).ToolTip.ToString() == Ui.PowerTitle, "Stale power language.");
+                    CheckPowerDialog(hub.View);
                     CheckViews(preview && language == Language.English);
                 }
                 fake.Drop();

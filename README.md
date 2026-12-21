@@ -39,6 +39,18 @@ Leave **Reconnect after signal loss** checked to retry the last connected phone,
 
 This action can briefly interrupt Bluetooth audio or playback controls on other devices. It keeps pairings, the Bluetooth adapter and the main Windows Audio service intact. Automatic retries never restart services or ask for administrator access. If you decline the confirmation, AudioHub leaves the current connection alone.
 
+## Bluetooth power saving
+
+If Bluetooth drops after a period of inactivity, open **Power** at the bottom of the main window. You can check this setting even when no phone is connected.
+
+1. If Windows detects more than one local Bluetooth adapter, select the one you want to configure.
+2. Select **Disable power saving…** and check the adapter name. The confirmation defaults to **No**. Select **Yes** to continue and approve the Windows administrator prompt if requested.
+3. AudioHub checks the same adapter again, disables its idle power saving if necessary and verifies the result. **Refresh** reads the setting again. If power saving is already off or the driver does not support this control, the button is disabled.
+
+This prevents Windows from turning off that adapter to save power while the computer is awake. The preference stays in effect after AudioHub closes and may reduce battery life. It does not increase transmit power or change the Wi-Fi adapter, USB hubs, power plan or Bluetooth pairings. Opening this panel never changes a setting.
+
+To restore power saving, open **Device Manager → Bluetooth**, open the adapter's **Properties** and reselect **Allow the computer to turn off this device to save power** under **Power Management**, if available. See [Microsoft's Bluetooth troubleshooting guide](https://support.microsoft.com/en-us/windows/hardware/bluetooth/bluetooth-keeps-disconnecting-in-windows).
+
 ## Audio devices
 
 AudioHub lists active Windows playback and recording devices. Pick them independently, for example Bluetooth headphones and a USB microphone. The list updates when devices connect or disconnect.
@@ -80,7 +92,7 @@ Use Windows x64, PowerShell, the C# compiler from Visual Studio 2022 or Build To
 .\build.ps1 -Test -Package
 ```
 
-The build creates `build\AudioHub.exe` and checks that `build\AudioHub.zip` contains one identical executable. Offline tests cover both languages, connection recovery, restart confirmation and cancellation, signal detection, device menus, dialog states and Bluetooth file transfer framing. They use simulated devices and do not restart services, access a microphone or send a file.
+The build creates `build\AudioHub.exe` and checks that `build\AudioHub.zip` contains one identical executable. Offline tests cover both languages, connection recovery, restart confirmation and cancellation, adapter selection, power saving consent and verification, signal detection, device menus, dialog states and Bluetooth file transfer framing. They use simulated devices and do not change power settings, restart services, access a microphone or send a file.
 
 Use `-Preview` to regenerate the README image with sample device names. Run the app with `--connect` to connect when exactly one compatible source and an active output are available. Add `--tray` to minimize after connecting.
 

@@ -64,6 +64,7 @@ namespace AudioHub
             Find<Button>("SoundSettings").Click += (s, e) => Settings("sound");
             Find<Button>("BluetoothSettings").Click += (s, e) => Settings("bluetooth");
             Find<Button>("Mixer").Click += (s, e) => Settings("apps-volume");
+            Find<Button>("Power").Click += (s, e) => new PowerDialog(View).View.ShowDialog();
             Find<Button>("Record").Click += (s, e) =>
             {
                 audio.Refresh();
@@ -253,6 +254,7 @@ namespace AudioHub
             retryButton.ToolTip = Ui.ReopenHint;
             Find<Button>("Repair").Visibility = connection.CanRepair ? Visibility.Visible : Visibility.Collapsed;
             Find<CheckBox>("AutoRetry").IsEnabled = !repairing;
+            Find<Button>("Power").IsEnabled = !repairing;
             connect.IsEnabled = !scanning && !repairing;
             connect.Foreground = live || busy || waiting ? Color("#4538BA") : Brushes.White;
             connect.Background = live || busy || waiting ? Color("#EEECFF") : Color("#5145CF");

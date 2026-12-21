@@ -77,6 +77,14 @@ namespace AudioHub
             resources["Text.Calls"] = Calls;
             resources["Text.BluetoothSettings"] = BluetoothSettings;
             resources["Text.MixerHint"] = MixerHint;
+            resources["Text.Power"] = Power;
+            resources["Text.PowerTitle"] = PowerTitle;
+            resources["Text.PowerHelp"] = PowerHelp;
+            resources["Text.PowerNote"] = PowerNote;
+            resources["Text.RadioLabel"] = RadioLabel;
+            resources["Text.DisablePower"] = DisablePower;
+            resources["Text.PowerRefresh"] = PowerRefresh;
+            resources["Text.PowerClose"] = PowerClose;
             resources["Text.HideHint"] = HideHint;
             resources["Text.Hide"] = Hide;
             resources["Text.RecordTitle"] = RecordTitle;
@@ -220,6 +228,33 @@ namespace AudioHub
         public static string CallsApply => Pick("Use for calls and open Phone Link", "Usar para chamadas e abrir");
         public static string CallsKeep => Pick("Open without changing defaults", "Abrir sem alterar os padrões");
         public static string LanguageTitle => Pick("Language", "Idioma");
+        public static string Power => Pick("Power", "Energia");
+        public static string PowerTitle => Pick("Bluetooth power saving", "Energia do Bluetooth");
+        public static string PowerHelp => Pick(
+            "If Bluetooth disconnects after a pause, you can prevent Windows from turning off the adapter while the PC is awake.",
+            "Se o Bluetooth cair após uma pausa, você pode impedir que o Windows desligue o adaptador enquanto o PC estiver ativo.");
+        public static string PowerNote => Pick(
+            "The setting stays in effect after AudioHub closes and may use more battery. It does not increase transmit power.",
+            "O ajuste continua valendo após fechar o AudioHub e pode aumentar o consumo de bateria. A potência de transmissão continua a mesma.");
+        public static string RadioLabel => Pick("Bluetooth adapter on this PC", "Adaptador Bluetooth deste PC");
+        public static string DisablePower => Pick("Disable power saving…", "Desativar economia de energia…");
+        public static string PowerRefresh => Pick("Refresh", "Atualizar");
+        public static string PowerClose => Pick("Close", "Fechar");
+        public static string PowerReading => Pick("Checking adapters…", "Verificando adaptadores…");
+        public static string ChooseRadio => Pick("Choose an adapter to continue.", "Escolha um adaptador para continuar.");
+        public static string NoRadio => Pick("No local Bluetooth adapter found.", "Nenhum adaptador Bluetooth local encontrado.");
+        public static string PowerOn => Pick("Power saving is on.", "Economia de energia ativada.");
+        public static string PowerOff => Pick("Power saving is off.", "Economia de energia desativada.");
+        public static string PowerUnsupported => Pick("This driver does not expose a power saving switch.", "Este driver não oferece o controle de economia de energia.");
+        public static string PowerUnknown => Pick("Could not read this setting. Refresh to try again.", "Não foi possível consultar o ajuste. Clique em Atualizar.");
+        public static string PowerAdmin => Pick("Windows requires administrator permission to check this setting.", "O Windows exige permissão de administrador para verificar este ajuste.");
+        public static string PowerQuestion => Pick(
+            "Disable power saving for this Bluetooth adapter?\n\n{0}\n\nThis change persists and may reduce battery life. Windows may ask for administrator permission.",
+            "Desativar a economia de energia deste adaptador Bluetooth?\n\n{0}\n\nA mudança é permanente até ser desfeita e pode reduzir a duração da bateria. O Windows pode pedir permissão de administrador.");
+        public static string PowerApplying => Pick("Applying and checking the setting…", "Aplicando e verificando o ajuste…");
+        public static string PowerCanceled => Pick("Canceled. No settings changed.", "Cancelado. Nenhuma alteração foi feita.");
+        public static string PowerFailed => Pick("Could not confirm the change. Refresh to check the setting.", "Não foi possível confirmar a alteração. Clique em Atualizar para conferir.");
+        public static string PowerMissing => Pick("Adapter or setting unavailable. Refresh the list.", "Adaptador ou ajuste indisponível. Atualize a lista.");
         public static string Automatic => Pick("Automatic (Windows)", "Automático (Windows)");
         public static string LanguageSaveFailed => Pick("Language changed for this session. The preference could not be saved.", "O idioma mudou nesta sessão. Não foi possível salvar a preferência.");
         public static string MediaHint => Pick("On your phone, choose this PC as the media output.", "No celular, selecione este PC como saída de mídia.");

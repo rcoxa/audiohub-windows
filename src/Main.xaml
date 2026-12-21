@@ -307,10 +307,18 @@
                         <TextBlock Text="Bluetooth"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Mixer" Style="{StaticResource Link}" Margin="5,0,0,0" ToolTip="{DynamicResource Text.MixerHint}">
+                <Button x:Name="Mixer" Style="{StaticResource Link}" ToolTip="{DynamicResource Text.MixerHint}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource Icon}" Text="&#xE9E9;" FontSize="14" Margin="0,0,6,0"/>
                         <TextBlock Text="Mixer"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Power" Style="{StaticResource Link}" ToolTip="{DynamicResource Text.PowerTitle}"
+                        AutomationProperties.Name="{DynamicResource Text.PowerTitle}">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M 8,0 L 1,9 H 6 L 4,16 L 12,6 H 7 Z" Fill="{StaticResource Accent}"
+                              Stretch="Uniform" Width="11" Height="14" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource Text.Power}"/>
                     </StackPanel>
                 </Button>
             </StackPanel>
